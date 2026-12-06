@@ -1,6 +1,7 @@
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
 
+#include <Eigen/Dense>
 #include <iostream>
 #include <vector>
 #include <cmath>
@@ -136,9 +137,35 @@ int main() {
     dot << "}\n";
     dot.close();
 
+    //Construcción de la matriz Laplaciana(L)
+    Eigen::MatrixXd A_eigen(N, N);
+    Eigen::MatrixXd D_eigen(N, N);
+
+    for(int i=0;i<N;i++){
+        for(int j=0;j<N;j++){
+            A_eigen(i,j) = A[i][j];
+            D_eigen(i,j) = D[i][j];
+        }
+    }
+
+    Eigen::MatrixXd L = D_eigen - A_eigen;
+
+    // Exportar la matriz L
+    ofstream csvL("matriz_L.csv");
+    csvL << fixed << setprecision(4);
+    for(int i=0;i<N;i++){
+        for(int j=0;j<N;j++){
+            if(j>0) csvL << ",";
+            csvL << L(i,j);
+        }
+        csvL << "\n";
+    }
+    csvL.close();
+
     cout << "Archivos generados:\n";
     cout << "  matriz_A.csv   -> Matriz de adyacencia ponderada (" << N << "x" << N << ")\n";
     cout << "  matriz_D.csv   -> Matriz de grados diagonal   (" << N << "x" << N << ")\n";
+    cout << "  matriz_L.csv   -> Matriz laplaciana (" << N << "x" << N << ")\n";
     cout << "  grafo.dot      -> Visualizacion en Graphviz (motor 'neato')\n";
 
     return 0;
