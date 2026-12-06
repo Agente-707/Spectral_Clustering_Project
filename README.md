@@ -17,7 +17,16 @@ Descompriman el archivo y busquen la carpeta ```Eigen```.
 
 ## $\color{#01DE82}{\text{▷}}$ Compilar y ejecutar
 
-Para ejecutar el código escriban esto en la terminal: 
+- Compilar:
+```PowerShell
+g++ main.cpp -std=c++17 -02 -o leer_png.exe
+```
+
+- Ejecutar:
+```PowerShell
+.\leer_png.exe
+```
+
 ```PowerShell
 g++ -O3 -I. main.cpp -o spectral_clustering.exe ; .\spectral_clustering.exe
 ```
