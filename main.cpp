@@ -1,0 +1,145 @@
+#define STB_IMAGE_IMPLEMENTATION
+#include "stb_image.h"
+
+#include <iostream>
+#include <vector>
+#include <cmath>
+#include <iomanip>
+#include <fstream>
+#include <string>
+
+using namespace std;
+
+int main() {
+    // Cargar imagen
+    int w, h, canales;
+    unsigned char* datos = stbi_load("dibujo.png", &w, &h, &canales, 1);
+
+    if (!datos) {
+        cerr << "Error: " << stbi_failure_reason() << "\n";
+        return 1;
+    }
+
+    const int COLAS = w;
+    const int FILAS = h;
+    const int N     = FILAS * COLAS;
+
+    cout << "Imagen detectada: " << COLAS << " x " << FILAS
+         << "  ->  N = " << N << " nodos\n\n";
+
+    vector<int> img(N);
+    for (int i = 0; i < N; ++i) img[i] = datos[i];
+    stbi_image_free(datos);
+
+    // Construir matriz de adyacencia A
+    auto id = [COLAS](int y, int x) { return y * COLAS + x; };
+    vector<vector<double>> A(N, vector<double>(N, 0.0));
+
+    int dy[8] = {-1,-1,-1, 0,0, 1,1,1};
+    int dx[8] = {-1, 0, 1,-1,1,-1,0,1};
+    double sigmaI = 40.0, sigmaX = 1.5;
+
+    int numAristas = 0;
+
+    for (int y = 0; y < FILAS; ++y) {
+        for (int x = 0; x < COLAS; ++x) {
+            int i = id(y, x);
+            for (int k = 0; k < 8; ++k) {
+                int yy = y + dy[k], xx = x + dx[k];
+                if (yy < 0 || yy >= FILAS || xx < 0 || xx >= COLAS) continue;
+                int j = id(yy, xx);
+                if (j <= i) continue;
+
+                double dI  = double(img[i]) - double(img[j]);
+                double dX2 = double(dx[k]*dx[k] + dy[k]*dy[k]);
+                double wt  = exp(-(dI*dI)/(2*sigmaI*sigmaI)
+                                 - dX2/(2*sigmaX*sigmaX));
+                if (wt < 1e-4) wt = 0.0;
+
+                A[i][j] = wt;
+                A[j][i] = wt;
+                if (wt > 0.0) numAristas++;
+            }
+        }
+    }
+
+    // Construir matriz de grados D
+    vector<double> grados(N, 0.0);
+    vector<vector<double>> D(N, vector<double>(N, 0.0));
+
+    for (int i = 0; i < N; ++i) {
+        double suma = 0.0;
+        for (int j = 0; j < N; ++j) suma += A[i][j];
+        grados[i]  = suma;
+        D[i][i]    = suma;
+    }
+
+    // Resumen en consola
+    long long maxAristas = 1LL * N * (N - 1) / 2;
+
+    cout << "=== Resumen del grafo ===\n";
+    cout << "Nodos (N):            " << N << "\n";
+    cout << "Aristas con peso > 0: " << numAristas << "\n";
+    cout << "Aristas max posibles: " << maxAristas << "\n";
+    cout << fixed << setprecision(2);
+    cout << "Densidad:             "
+         << (100.0 * numAristas / maxAristas) << " %\n\n";
+
+    // Exportar matriz_A.csv
+    ofstream csvA("matriz_A.csv");
+    csvA << fixed << setprecision(4);
+    for (int i = 0; i < N; ++i) {
+        for (int j = 0; j < N; ++j) {
+            if (j > 0) csvA << ",";
+            csvA << A[i][j];
+        }
+        csvA << "\n";
+    }
+    csvA.close();
+
+    // Exportar matriz_D.csv
+    ofstream csvD("matriz_D.csv");
+    csvD << fixed << setprecision(4);
+    for (int i = 0; i < N; ++i) {
+        for (int j = 0; j < N; ++j) {
+            if (j > 0) csvD << ",";
+            csvD << D[i][j];
+        }
+        csvD << "\n";
+    }
+    csvD.close();
+
+    // Exportar grafo.dot (Graphviz)
+    ofstream dot("grafo.dot");
+    dot << "graph G {\n";
+    dot << "  layout=neato;\n";
+    dot << "  node [shape=box, style=filled, fontsize=8, "
+           "width=0.35, height=0.35, penwidth=0.5];\n";
+
+    for (int y = 0; y < FILAS; ++y) {
+        for (int x = 0; x < COLAS; ++x) {
+            int i   = id(y, x);
+            int v   = img[i];
+            int gris = (v * 100) / 255;
+            string colorTexto = (v < 128) ? "white" : "black";
+            dot << "  " << i
+                << " [label=\"" << i << "\", fillcolor=\"gray" << gris << "\""
+                << ", fontcolor=\"" << colorTexto << "\""
+                << ", pos=\"" << x << "," << -y << "!\"];\n";
+        }
+    }
+    for (int i = 0; i < N; ++i)
+        for (int j = i + 1; j < N; ++j)
+            if (A[i][j] > 0.05)
+                dot << "  " << i << " -- " << j
+                    << " [penwidth=" << (A[i][j] * 3.0) << "];\n";
+    dot << "}\n";
+    dot.close();
+
+    cout << "Archivos generados:\n";
+    cout << "  matriz_A.csv   -> Matriz de adyacencia ponderada (" << N << "x" << N << ")\n";
+    cout << "  matriz_D.csv   -> Matriz de grados diagonal   (" << N << "x" << N << ")\n";
+    cout << "  grafo.dot      -> Visualizacion en Graphviz (motor 'neato')\n";
+
+    return 0;
+}
