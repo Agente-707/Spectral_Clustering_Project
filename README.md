@@ -19,12 +19,12 @@ Descompriman el archivo y busquen la carpeta ```Eigen```.
 
 - Compilar:
 ```PowerShell
-g++ main.cpp -std=c++17 -02 -o leer_png.exe
+g++ -03 -I. main.cpp -o main.exe
 ```
 
 - Ejecutar:
 ```PowerShell
-.\leer_png.exe
+.\main.exe
 ```
 
 ```PowerShell

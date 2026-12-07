@@ -197,87 +197,10 @@ int main() {
     }
     csvFiedler.close();
 
-    // >>>> Clustering espectral en K grupos (probablemente no se use)
-    const int K = 4;
-    int kEfectivo = min(K, N - 1);
-
-    Eigen::MatrixXd U(N, kEfectivo);
-    for(int col = 0; col < kEfectivo; col++){
-        U.col(col) = solver.eigenvectors().col(col + 1);
-    }
-
-    for(int i=0;i<N;i++){
-        double norm = U.row(i).norm();
-        if(norm > 1e-12){
-            U.row(i) /= norm;
-        }
-    }
-
-    // K-means simple sobre las filas de U
-    vector<int> cluster(N, 0);
-    Eigen::MatrixXd centroides(kEfectivo, kEfectivo);
-
-    for(int c = 0; c< kEfectivo; c++){
-        int idx = min(N - 1, (c*N)/kEfectivo);
-        centroides.row(c) = U.row(idx);
-    }
-
-    const int maxIter = 50;
-    for (int iter = 0; iter < maxIter; ++iter) {
-        bool cambio = false;
-
-        // Asignar cada nodo al centroide mas cercano
-        for (int i = 0; i < N; ++i) {
-            int mejorC = 0;
-            double mejorDist = (U.row(i) - centroides.row(0)).squaredNorm();
-            for (int c = 1; c < kEfectivo; ++c) {
-                double dist = (U.row(i) - centroides.row(c)).squaredNorm();
-                if (dist < mejorDist) {
-                    mejorDist = dist;
-                    mejorC = c;
-                }
-            }
-            if (cluster[i] != mejorC) {
-                cluster[i] = mejorC;
-                cambio = true;
-            }
-        }
-
-        // Recalcular centroides
-        Eigen::MatrixXd suma(kEfectivo, kEfectivo);
-        suma.setZero();
-        vector<int> conteo(kEfectivo, 0);
-
-        for (int i = 0; i < N; ++i) {
-            suma.row(cluster[i]) += U.row(i);
-            conteo[cluster[i]]++;
-        }
-
-        for (int c = 0; c < kEfectivo; ++c) {
-            if (conteo[c] > 0) {
-                centroides.row(c) = suma.row(c) / static_cast<double>(conteo[c]);
-            }
-        }
-
-        if (!cambio) break;
-    }
-
-    // Exportar resultado multiclase a CSV
-    ofstream csvK("grupos_espectrales.csv");
-    csvK << "nodo,y,x,tono_img,grupo_k\n";
-    for (int i = 0; i < N; ++i) {
-        int y = i / COLAS;
-        int x = i % COLAS;
-        csvK << i << "," << y << "," << x << ","
-             << img[i] << "," << (cluster[i] + 1) << "\n";
-    }
-    csvK.close();
-
     cout << "Archivos generados:\n";
     cout << "  matriz_A.csv   -> Matriz de adyacencia ponderada (" << N << "x" << N << ")\n";
     cout << "  matriz_D.csv   -> Matriz de grados diagonal   (" << N << "x" << N << ")\n";
     cout << "  matriz_L.csv   -> Matriz laplaciana    (" << N << "x" << N << ")\n";
-    cout << "  grupos_espectrales.csv -> Segmentacion en " << kEfectivo << " grupos\n";
     cout << "  vector_fiedler.csv -> Vector de Fiedler y grupo asignado por nodo\n";
     cout << "  grafo.dot      -> Visualizacion en Graphviz (motor 'neato')\n";
     
