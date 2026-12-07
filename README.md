@@ -19,7 +19,7 @@ Descompriman el archivo y busquen la carpeta ```Eigen```.
 
 - Compilar:
 ```PowerShell
-g++ -03 -I. main.cpp -o main.exe
+g++ -O3 -I. main.cpp -o main.exe
 ```
 
 - Ejecutar:
