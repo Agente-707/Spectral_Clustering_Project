@@ -38,7 +38,7 @@ int main() {
 
     int dy[8] = {-1,-1,-1, 0,0, 1,1,1};
     int dx[8] = {-1, 0, 1,-1,1,-1,0,1};
-    double sigmaI = 40.0, sigmaX = 1.5;
+    double sigmaI = 100.0, sigmaX = 1.5;
 
     int numAristas = 0;
 
@@ -55,7 +55,7 @@ int main() {
                 double dX2 = double(dx[k]*dx[k] + dy[k]*dy[k]);
                 double wt  = exp(-(dI*dI)/(2*sigmaI*sigmaI)
                                  - dX2/(2*sigmaX*sigmaX));
-                if (wt < 1e-4) wt = 0.0;
+                if (wt < 1e-6) wt = 0.0;
 
                 A[i][j] = wt;
                 A[j][i] = wt;
@@ -162,11 +162,48 @@ int main() {
     }
     csvL.close();
 
+    // Descomposicion espectral
+    Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> solver(L);
+    if(solver.info() != Eigen::Success){
+        cerr << "Error al calcular los autovalores y autovectores de L.\n";
+        return 1;
+    }
+
+    double lambda2 = solver.eigenvalues()(1);
+    Eigen::VectorXd fiedler = solver.eigenvectors().col(1);
+
+    cout<<"<<< Analisis espectral >>>\n";
+    cout<<setprecision(20);
+    cout<<"lambda_1 (menor):  "<<solver.eigenvalues()(0) <<"\n"; // => primer autovalor (0)
+    cout<<"lambda_2 (Fiedler): "<<lambda2<<"\n\n"; // => valor asociado al vector de Fiedler
+    cout << "  Minimo: " << fiedler.minCoeff() << "\n";
+    cout << "  Maximo: " << fiedler.maxCoeff() << "\n";
+
+    ofstream csvFiedler("vector_fiedler.csv");
+    csvFiedler<<"nodo,y,x,valor_fiedler,grupo\n";
+    csvFiedler << fixed << setprecision(20);
+
+    for(int i=0;i<N;i++){
+        int y = i/COLAS;
+        int x = i%COLAS;
+        int grupo;
+
+        if(fiedler(i) >= 0.0){
+            grupo = 1;
+        } else grupo = 2;
+
+        csvFiedler << i << "," << y << "," << x << ","
+                   << fiedler(i) << "," << grupo << "\n";
+    }
+    csvFiedler.close();
+
     cout << "Archivos generados:\n";
     cout << "  matriz_A.csv   -> Matriz de adyacencia ponderada (" << N << "x" << N << ")\n";
     cout << "  matriz_D.csv   -> Matriz de grados diagonal   (" << N << "x" << N << ")\n";
-    cout << "  matriz_L.csv   -> Matriz laplaciana (" << N << "x" << N << ")\n";
+    cout << "  matriz_L.csv   -> Matriz laplaciana    (" << N << "x" << N << ")\n";
+    cout << "  vector_fiedler.csv -> Vector de Fiedler y grupo asignado por nodo\n";
     cout << "  grafo.dot      -> Visualizacion en Graphviz (motor 'neato')\n";
+    
 
     return 0;
 }
