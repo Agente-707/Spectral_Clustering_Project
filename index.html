@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Segmentación Espectral</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    <script type="text/javascript" src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #0f172a; --panel-bg: #1e293b; --text-color: #f8fafc;
+            --accent: #38bdf8; --accent-hover: #0ea5e9; --border: #334155;
+            --pos: #ef4444; --neg: #3b82f6; --gold: #fbbf24;
+        }
+        body { font-family: 'Inter', sans-serif; background-color: var(--bg-color); color: var(--text-color); margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        
+        h1 { font-weight: 600; margin: 0; font-size: 32px; text-align: center; }
+        h2 { font-weight: 300; color: #94a3b8; margin-top: 5px; font-size: 18px; text-align: center; }
+        h3.section-title { width: 100%; max-width: 1000px; margin: 40px 0 20px 0; border-bottom: 2px solid var(--border); padding-bottom: 10px; color: var(--accent); font-weight: 400;}
+
+        .layout { display: flex; flex-direction: column; width: 100%; max-width: 1000px; gap: 20px; align-items: center; }
+        .top-row { display: flex; gap: 20px; width: 100%; justify-content: center; flex-wrap: wrap; }
+        .panel { background: var(--panel-bg); padding: 20px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; flex: 1; min-width: 350px;}
+        
+        canvas { border: 2px solid var(--border); background-color: white; cursor: crosshair; border-radius: 4px; }
+        
+        /* GRAFVIZ STYLE: Fondo blanco para el grafo */
+        #grafo { width: 100%; height: 500px; background: #ffffff; border: 2px solid var(--border); border-radius: 8px; }
+        
+        .controls-row { display: flex; gap: 10px; margin-top: 15px; width: 100%; justify-content: center; align-items: center; flex-wrap: wrap;}
+        select { padding: 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-color); color: white; font-family: 'Inter', sans-serif; font-size: 14px;}
+        button { padding: 10px 20px; font-size: 14px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; transition: 0.2s; }
+        .btn-primary { background-color: var(--accent); color: #000; width: 100%; margin-top: 15px;}
+        .btn-primary:hover { background-color: var(--accent-hover); }
+        .btn-secondary { background-color: transparent; color: var(--text-color); border: 1px solid var(--border); }
+        .btn-secondary:hover { background-color: var(--border); }
+        .btn-download { background-color: #10b981; color: white; padding: 8px 15px; font-size: 12px;}
+        .btn-download:hover { background-color: #059669; }
+
+        .data-box { width: 100%; background: var(--panel-bg); padding: 20px; border-radius: 12px; border: 1px solid var(--border); box-sizing: border-box;}
+        .data-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;}
+        
+        /* Matrices 100x100 Heatmaps */
+        .matrix-container { display: flex; justify-content: center; padding: 10px; background: #0f172a; border-radius: 8px; border: 1px solid var(--border); overflow: hidden; }
+        .matrix-grid { display: grid; gap: 1px; background-color: #334155; border: 1px solid #334155; width: 100%; max-width: 600px; aspect-ratio: 1/1; }
+        .matrix-cell { width: 100%; height: 100%; transition: 0.1s; }
+
+        .espectro-grid { display: flex; gap: 15px; justify-content: center; margin-bottom: 20px; flex-wrap: wrap;}
+        .eigen-box { background: #0f172a; border: 1px solid var(--border); padding: 15px 25px; border-radius: 8px; text-align: center; min-width: 100px;}
+        .eigen-box.highlight { border-color: var(--gold); box-shadow: 0 0 15px rgba(251, 191, 36, 0.3); }
+        .eigen-box .label { color: #94a3b8; font-size: 14px; margin-bottom: 5px; }
+        .eigen-box .value { color: white; font-weight: bold; font-family: 'JetBrains Mono', monospace; font-size: 18px;}
+        .eigen-box.highlight .value { color: var(--gold); font-size: 22px; }
+
+        #heatmapFiedler { border: 2px solid var(--border); border-radius: 4px; width: 320px; height: 320px; margin: 20px auto; display: block; }
+        .loader { display: none; text-align: center; color: var(--accent); margin: 20px; font-weight: bold;}
+        
+        .info-text { font-size: 13px; color: #94a3b8; line-height: 1.5; margin-top: 10px;}
+    </style>
+</head>
+<body>
+
+    <h1>Segmentación por Corte Mínimo</h1>
+    <h2>Teoría Espectral de Grafos aplicada a Imágenes (Vector de Fiedler)</h2>
+
+    <div class="layout">
+        <div class="top-row">
+            <div class="panel">
+                <h3 style="margin-top:0; color:var(--accent);">Lienzo de Dibujo</h3>
+                <div class="controls-row">
+                    <label>Resolución:</label>
+                    <select id="selectSize" onchange="cambiarDimension()">
+                        <option value="16">16 x 16</option>
+                        <option value="24">24 x 24</option>
+                        <option value="32">32 x 32</option>
+                    </select>
+                </div>
+                <canvas id="lienzo" width="320" height="320"></canvas>
+                <div class="controls-row" style="margin-top: 15px;">
+                    <button class="btn-secondary" onclick="limpiarLienzo()">Limpiar</button>
+                    <button class="btn-secondary" onclick="cargarPlantilla()">Cargar Cuadrado</button>
+                </div>
+                <button class="btn-primary" onclick="procesar()">PROCESAR</button>
+                <div id="loader" class="loader">Calculando Espectro...</div>
+            </div>
+
+            <div class="panel">
+                <h3 style="margin-top:0; color:var(--accent);">Máscara Binaria Resultante</h3>
+                <canvas id="lienzoMascara" width="320" height="320"></canvas>
+                <p style="color:#94a3b8; font-size:12px; text-align:center; margin-top:15px;">El corte se realiza donde el Fiedler cruza por 0</p>
+            </div>
+        </div>
+
+        <h3 class="section-title">Análisis Detallado del Grafo</h3>
+
+        <div class="data-box">
+            <div class="data-header"><h3 style="margin:0;">Grafo de la Imagen Original </h3></div>
+            <div id="grafo"></div>
+            <div style="margin-top:10px; font-size:12px; color:#94a3b8; text-align:center;">
+                <span style="color:#0f172a; text-shadow: 1px 1px 2px #fff;">■</span> Nodos del Dibujo &nbsp;&nbsp;|&nbsp;&nbsp; 
+                <span style="color:#ffffff; text-shadow: 1px 1px 2px #000;">■</span> Nodos del Fondo
+            </div>
+        </div>
+
+        <div class="data-box">
+            <div class="data-header">
+                <h3 style="margin:0;">Matriz de Adyacencia (A)</h3>
+                <button class="btn-download" onclick="descargarCSV('A')">Descargar CSV Completo</button>
+            </div>
+            <p class="info-text">
+                La matriz completa comprimida visualmente. Las líneas diagonales representan las conexiones de cada píxel con sus vecinos. El resto es 0.
+            </p>
+            <div class="matrix-container"><div id="visA" class="matrix-grid"></div></div>
+        </div>
+
+        <div class="data-box">
+            <div class="data-header">
+                <h3 style="margin:0;">Matriz de Grados (D)</h3>
+                <button class="btn-download" onclick="descargarCSV('D')">Descargar CSV Completo</button>
+            </div>
+            <p class="info-text">
+                Solo la diagonal principal tiene valores. Cada punto representa la suma de las conexiones (el "grado") de ese píxel.
+            </p>
+            <div class="matrix-container"><div id="visD" class="matrix-grid"></div></div>
+        </div>
+
+        <h3 class="section-title">Matriz Laplaciana y Análisis Espectral</h3>
+
+        <div class="data-box">
+            <div class="data-header">
+                <h3 style="margin:0;">Matriz Laplaciana (L = D - A)</h3>
+                <button class="btn-download" onclick="descargarCSV('L')">Descargar CSV Completo</button>
+            </div>
+            <p class="info-text">
+                Diagonal en azul (los grados) y valores negativos en rojo (las conexiones). La estructura de bandas refleja la cuadrícula de la imagen.
+            </p>
+            <div class="matrix-container"><div id="visL" class="matrix-grid"></div></div>
+        </div>
+
+        <div class="data-box">
+            <h3 style="margin:0 0 15px 0;">Espectro de L (Primeros 5 Autovalores)</h3>
+            <div class="espectro-grid" id="espectroContainer"></div>
+            <p class="info-text" style="text-align:center;">
+                El <strong>segundo autovalor</strong> (resaltado en dorado) es la <strong>Conectividad Algebraica</strong>. Su autovector es el Vector de Fiedler.
+            </p>
+        </div>
+
+        <div class="data-box">
+            <h3 style="margin:0;">Vector de Fiedler (Mapa de Calor 2D)</h3>
+            <canvas id="heatmapFiedler" width="320" height="320"></canvas>
+            <p class="info-text" style="text-align:center;">
+                Cada celda es el valor del Vector de Fiedler.<br>
+                <span style="color:var(--pos);">Rojo</span> = valores positivos, <span style="color:var(--neg);">Azul</span> = valores negativos.
+            </p>
+        </div>
+    </div>
+
+    <script>
+        let TAMANO = 16; let PIXEL = 320 / TAMANO;
+        let grilla = []; let dibujando = false; let valorPincel = 0; let datosGlobales = null;
+
+        const lienzo = document.getElementById('lienzo'); const ctx = lienzo.getContext('2d');
+        const lienzoMascara = document.getElementById('lienzoMascara'); const ctxMask = lienzoMascara.getContext('2d');
+        const heatmapCanvas = document.getElementById('heatmapFiedler'); const ctxHeat = heatmapCanvas.getContext('2d');
+
+        function initGrilla() { grilla = Array(TAMANO).fill().map(() => Array(TAMANO).fill(255)); dibujarGrilla(); }
+        function cambiarDimension() { TAMANO = parseInt(document.getElementById('selectSize').value); PIXEL = 320 / TAMANO; initGrilla(); limpiarLienzo(); }
+
+        function dibujarGrilla() {
+            ctx.fillStyle = "white"; ctx.fillRect(0, 0, 320, 320);
+            ctx.strokeStyle = "#e2e8f0"; ctx.lineWidth = 1;
+            for(let i=0; i<=TAMANO; i++) {
+                ctx.beginPath(); ctx.moveTo(i*PIXEL, 0); ctx.lineTo(i*PIXEL, 320); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i*PIXEL); ctx.lineTo(320, i*PIXEL); ctx.stroke();
+            }
+            for(let y=0; y<TAMANO; y++){
+                for(let x=0; x<TAMANO; x++){
+                    if (grilla[y][x] === 0) {
+                        ctx.fillStyle = "#0f172a"; ctx.fillRect(x*PIXEL + 1, y*PIXEL + 1, PIXEL - 2, PIXEL - 2);
+                    }
+                }
+            }
+        }
+
+        function pintar(evento) {
+            if (!dibujando) return; evento.preventDefault();
+            const rect = lienzo.getBoundingClientRect();
+            const x = Math.floor((evento.clientX - rect.left) / PIXEL);
+            const y = Math.floor((evento.clientY - rect.top) / PIXEL);
+            if(x >= 0 && x < TAMANO && y >= 0 && y < TAMANO) { grilla[y][x] = valorPincel; dibujarGrilla(); }
+        }
+        lienzo.addEventListener('contextmenu', e => e.preventDefault());
+        lienzo.addEventListener('mousedown', (e) => { dibujando = true; valorPincel = (e.button === 2) ? 255 : 0; pintar(e); });
+        lienzo.addEventListener('mousemove', pintar);
+        window.addEventListener('mouseup', () => { dibujando = false; });
+
+        function limpiarLienzo() {
+            initGrilla(); ctxMask.fillStyle = "white"; ctxMask.fillRect(0,0,320,320);
+            ctxHeat.fillStyle = "white"; ctxHeat.fillRect(0,0,320,320);
+            document.getElementById('loader').style.display = 'none';
+            document.getElementById('espectroContainer').innerHTML = '';
+            document.getElementById('grafo').innerHTML = '';
+            document.getElementById('visA').innerHTML = ''; document.getElementById('visD').innerHTML = ''; document.getElementById('visL').innerHTML = '';
+        }
+
+        function cargarPlantilla() {
+            limpiarLienzo();
+            for(let y=0; y<TAMANO; y++) { for(let x=0; x<TAMANO; x++) {
+                if (x >= TAMANO/4 && x < 3*TAMANO/4 && y >= TAMANO/4 && y < 3*TAMANO/4) grilla[y][x] = 0;
+            }}
+            dibujarGrilla();
+        }
+
+        function renderMatrix(containerId, data, limit) {
+            let grid = document.getElementById(containerId);
+            grid.style.gridTemplateColumns = `repeat(100, 1fr)`;
+            grid.innerHTML = '';
+            
+            let maxVal = 0.0001;
+            data.forEach(v => { if(Math.abs(v) > maxVal) maxVal = Math.abs(v); });
+
+            data.forEach(val => {
+                let div = document.createElement('div');
+                div.className = 'matrix-cell';
+                let color = '#0f172a'; // Fondo oscuro para ceros
+                
+                if (val > 0) {
+                    let opacidad = Math.min(1, val / maxVal);
+                    color = `rgba(56, 189, 248, ${opacidad})`; // Azul
+                } else if (val < 0) {
+                    let opacidad = Math.min(1, Math.abs(val) / maxVal);
+                    color = `rgba(239, 68, 68, ${opacidad})`; // Rojo
+                }
+                
+                div.style.backgroundColor = color;
+                grid.appendChild(div);
+            });
+        }
+
+        async function procesar() {
+            document.getElementById('loader').style.display = 'block';
+            let pixelesPlanos = grilla.flat(); // Guardamos la imagen original
+
+            try {
+                const response = await fetch('http://localhost:8080/procesar', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ pixeles: pixelesPlanos, filas: TAMANO, columnas: TAMANO })
+                });
+                datosGlobales = await response.json();
+                document.getElementById('loader').style.display = 'none';
+
+                dibujarMascara();
+                
+                // LE PASAMOS LOS PIXELES ORIGINALES AL GRAFO
+                dibujarGrafoOriginal(pixelesPlanos, datosGlobales.aristas);
+                
+                dibujarEspectro(datosGlobales.autovalores);
+                dibujarHeatmap(datosGlobales.fiedler);
+
+                renderMatrix('visA', datosGlobales.vis_A, 100);
+                renderMatrix('visD', datosGlobales.vis_D, 100);
+                renderMatrix('visL', datosGlobales.vis_L, 100);
+
+            } catch (error) {
+                document.getElementById('loader').style.display = 'none';
+                alert("Error de conexión con C++."); console.error(error);
+            }
+        }
+
+        function dibujarMascara() {
+            ctxMask.fillStyle = "white"; ctxMask.fillRect(0, 0, 320, 320);
+            for(let i=0; i<TAMANO*TAMANO; i++) {
+                if(datosGlobales.mascara[i] === 1) {
+                    const x = i % TAMANO; const y = Math.floor(i / TAMANO);
+                    ctxMask.fillStyle = "#0f172a"; ctxMask.fillRect(x*PIXEL + 1, y*PIXEL + 1, PIXEL - 2, PIXEL - 2);
+                }
+            }
+        }
+
+        // NUEVO: Grafo basado en la imagen ORIGINAL
+        function dibujarGrafoOriginal(pixeles, aristas) {
+            let nodos = [];
+            let nodeSize = TAMANO > 24 ? 8 : 12;
+            
+            for(let i=0; i<TAMANO*TAMANO; i++) {
+                let x = i % TAMANO; let y = Math.floor(i / TAMANO);
+                
+                // Si el pixel es oscuro (0), el nodo es negro. Si es claro (255), es blanco.
+                let esDibujo = pixeles[i] < 128;
+                let colorFondo = esDibujo ? '#0f172a' : '#ffffff'; 
+                let colorBorde = esDibujo ? '#ffffff' : '#000000'; // Borde contrastado para que se vea
+                
+                nodos.push({ 
+                    id: i, 
+                    x: x * 30, 
+                    y: y * 30, 
+                    shape: 'box', 
+                    size: nodeSize,
+                    color: { background: colorFondo, border: colorBorde },
+                    physics: false 
+                });
+            }
+            
+            let edges = aristas.map(a => ({ 
+                from: a[0], 
+                to: a[1], 
+                color: { color: '#000000', opacity: 0.8 }, 
+                width: 1.5 
+            }));
+            
+            let opciones = { 
+                nodes: { borderWidth: 2 }, 
+                edges: { smooth: false }, 
+                interaction: { zoomView: true, dragView: true }, 
+                layout: { improvedLayout: false } 
+            };
+            
+            new vis.Network(document.getElementById('grafo'), { nodes: new vis.DataSet(nodos), edges: new vis.DataSet(edges) }, opciones);
+        }
+
+        function dibujarEspectro(autovalores) {
+            let cont = document.getElementById('espectroContainer'); cont.innerHTML = '';
+            autovalores.forEach((val, i) => {
+                let div = document.createElement('div');
+                div.className = 'eigen-box' + (i === 1 ? ' highlight' : '');
+                let label = (i === 0) ? 'λ1 (Cero)' : (i === 1) ? 'λ2 (Fiedler)' : 'λ' + (i+1);
+                div.innerHTML = `<div class="label">${label}</div><div class="value">${val.toFixed(4)}</div>`;
+                cont.appendChild(div);
+            });
+        }
+
+        function dibujarHeatmap(fiedler) {
+            ctxHeat.fillStyle = "white"; ctxHeat.fillRect(0,0,320,320);
+            let maxAbs = 0; fiedler.forEach(v => { if(Math.abs(v) > maxAbs) maxAbs = Math.abs(v); });
+            for(let i=0; i<TAMANO*TAMANO; i++) {
+                let val = fiedler[i]; let x = i % TAMANO; let y = Math.floor(i / TAMANO);
+                let intensidad = Math.min(1, Math.abs(val) / maxAbs);
+                if (val >= 0) ctxHeat.fillStyle = `rgba(239, 68, 68, ${0.1 + 0.9*intensidad})`;
+                else ctxHeat.fillStyle = `rgba(59, 130, 246, ${0.1 + 0.9*intensidad})`;
+                ctxHeat.fillRect(x*PIXEL, y*PIXEL, PIXEL, PIXEL);
+            }
+        }
+
+        function descargarCSV(tipo) {
+            if (!datosGlobales) return;
+            let csv = datosGlobales['csv_' + tipo];
+            let blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            let link = document.createElement("a"); link.href = URL.createObjectURL(blob);
+            link.download = `Matriz_${tipo}_${TAMANO}x${TAMANO}.csv`;
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        }
+
+        initGrilla();
+    </script>
+</body>
+</html>
